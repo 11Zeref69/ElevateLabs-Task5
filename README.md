@@ -1,38 +1,67 @@
 # Task 5: Capture and Analyze Network Traffic Using Wireshark
 
-## Objective
-Capture live network packets and identify basic protocols and traffic types.
-
 ## Overview
-Captured live network traffic on my active wireless interface using Wireshark and inspected the packets to identify common protocols, DNS lookups, and active connections.
+Captured live network traffic on an active wireless interface using Wireshark (`dumpcap`) and analyzed the resulting `.pcapng` file to inspect protocol distribution, DNS lookups, encrypted transport sessions, ICMP traffic, and top IP conversations.
 
 ## Environment & Tools
-* **OS:** Arch Linux (`Linux 7.3.8-arch1-1`)
-* **Hardware:** 12th Gen Intel(R) Core(TM) i5-12450H
-* **Tool:** Wireshark / Dumpcap `5.0.0`
+* **OS:** Arch Linux
+* **Tool:** Wireshark / Dumpcap `5.0.0` & `tshark`
 * **Interface:** `wlp0s20f3` (Wi-Fi)
-* **Local Gateway / DNS:** `192.168.1.1`
+* **Local Host IP:** `[REDACTED_LOCAL_IP]`
+* **Local Gateway / DNS:** `[REDACTED_GATEWAY_IP]`
 
 ## Steps Followed
-1. Opened Wireshark and started a live capture on the active wireless interface (`wlp0s20f3`).
-2. Generated normal background, browsing, and connectivity traffic (including ping checks).
-3. Stopped the capture after about a minute and saved the output as a `.pcap` file.
-4. Applied display filters to isolate different protocol types and inspect packet details.
+1. Started a live capture on the active wireless interface (`wlp0s20f3`) using Wireshark.
+2. Generated normal browsing, background app, and connectivity (ping) traffic.
+3. Stopped the capture after ~75 seconds and saved the output as `capturedpacketfile.pcapng`.
+4. Analyzed the capture using Wireshark display filters (`dns`, `icmp`, `tcp`, `udp`, `tls`, `http`) and `tshark` / `capinfos` statistics.
+5. Saved protocol filter screenshots in the `screenshots/` directory.
 
-## Protocols Identified
-| Protocol | What Was Observed |
-| :--- | :--- |
-| **DNS** | Queries resolved through `192.168.1.1` for browser, Google, and Spotify services (e.g., `ab-merchandise.opera-api.com`, `gemini.google.com`, `accounts.google.com`, `fonts.gstatic.com`, `google-analytics`, `doubleclick`). |
-| **ICMP** | Echo request and reply packets from connectivity/reachability checks (and control messages like unreachable/time-exceeded if encountered). |
-| **TCP** | Persistent transport connections carrying encrypted HTTPS/TLS web traffic to external hosts. |
-| **UDP** | Lightweight datagram traffic including DNS lookups and Spotify UDP traffic (`SpotUdp0`). |
-| **TLS / HTTP/1.1** | Application-layer web sessions negotiated with ALPN (`http/1.1`) over encrypted connections to Google and Opera API endpoints. |
+## Findings
+
+### Capture Summary
+* **File Name:** `capturedpacketfile.pcapng`
+* **File Size:** `33 MB` (`31 MB` data size)
+* **Total Packets Captured:** `32,533`
+* **Capture Duration:** `75.06 seconds`
+* **Average Bit Rate:** `3,382 kbps` (`422 kBps`)
+* **Average Packet Rate:** `433 packets/s`
+* **Average Packet Size:** `975.42 bytes`
+* **Network Layer Split:** IPv4 `32,386` frames (`99.55%`), IPv6 `143` frames (`0.44%`), ARP `4` frames (`0.01%`)
+
+### Protocol Breakdown (Display Filter Counts)
+| Protocol | Packet Count | % of Total (32,533) | Key Observations |
+| :--- | :--- | :--- | :--- |
+| **UDP** | `28,541` | `87.73%` | Dominated the capture; primarily QUIC traffic (`27,918` frames), plus DNS (`535`), raw UDP data (`78`), and SSDP (`8`). |
+| **QUIC** | `27,918` | `85.81%` | Encrypted UDP-based transport (HTTP/3) carrying the bulk of the transfer volume. |
+| **TCP** | `3,979` | `12.23%` | Persistent connections carrying encrypted TLS traffic (`3,844` IPv4 frames, `86` IPv6 frames). |
+| **TLS** | `1,682` | `5.17%` | Encrypted application sessions over TCP. |
+| **DNS** | `535` | `1.64%` | Domain name queries and responses routed via `[REDACTED_GATEWAY_IP]`. |
+| **ICMP** | `2` | `0.01%` | IPv4 echo request/reply connectivity check (`icmpv6` accounted for an additional `57` frames). |
+| **HTTP** | `0` | `0.00%` | No plaintext HTTP traffic observed; all web traffic was encrypted. |
+
+*(Note: Percentages exceed 100% when summed because layered protocols overlap—for example, `dns` and `quic` frames are also counted under `udp`, and `tls` frames are counted under `tcp`.)*
+
+### Top IPv4 Conversations
+| Local Host | Remote Endpoint | Total Frames | Total Data | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `[REDACTED_LOCAL_IP]` | `57.144.95.32` | `9,744` | `10 MB` | Highest-volume conversation in the capture. |
+| `[REDACTED_LOCAL_IP]` | `142.251.151.2` | `5,687` | `5,511 kB` | External HTTPS/QUIC traffic. |
+| `[REDACTED_LOCAL_IP]` | `142.251.153.2` | `2,789` | `2,793 kB` | External HTTPS/QUIC traffic. |
+| `[REDACTED_LOCAL_IP]` | `99.86.30.105` | `1,898` | `2,216 kB` | External CDN/web traffic. |
+| `[REDACTED_LOCAL_IP]` | `142.251.152.120` | `1,337` | `1,335 kB` | External HTTPS/QUIC traffic. |
+| `[REDACTED_LOCAL_IP]` | `142.251.157.119` | `1,136` | `781 kB` | External HTTPS/QUIC traffic. |
+| `[REDACTED_LOCAL_IP]` | `[REDACTED_GATEWAY_IP]` | `535` | `64 kB` | Local gateway/DNS resolution traffic. |
 
 ## Files in This Repository
-* `task5_capture.pcap` — Exported packet capture file from `wlp0s20f3`.
-* Screenshots — Wireshark capture view and filtered protocol results.
-* `README.md` — Summary of the capture setup and findings.
+* `capturedpacketfile.pcapng` — Packet capture file from `wlp0s20f3`.
+* `screenshots/DNS.png` — Filtered DNS traffic.
+* `screenshots/https.png` — Filtered HTTPS/TLS traffic.
+* `screenshots/icmp.png` — Filtered ICMP traffic.
+* `screenshots/tcp.png` — Filtered TCP traffic.
+* `screenshots/udp.png` — Filtered UDP traffic.
+* `README.md` — Capture summary, methodology, and findings.
 
-## Notes
-* Filtered traffic in Wireshark using standard display filters (`dns`, `icmp`, `tcp`, `udp`, `http`, `tls`) to separate protocol layers.
-* Most modern web traffic in the capture was encrypted over TLS, so packet inspection focused on protocol behavior, DNS hostnames, and connection metadata rather than plaintext payloads.
+## Privacy & Redaction Notes
+* Personal/local identifiers (local host IP, gateway IP, exact capture timestamps, hardware model, and file hashes) have been redacted from this documentation.
+* No unencrypted HTTP payloads were present in the capture.
